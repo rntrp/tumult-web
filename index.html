@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>tumult · Image optimizer</title>
+  <link rel="icon" href="./favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128 256x256">
+  <link rel="icon" type="image/svg+xml" href="./logo.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./runtime.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity"><img class="mark" src="./logo.svg" alt=""><strong>tumult</strong><span class="descriptor">Image optimizer</span></div>
+    <div class="actions">
+      <input id="file" type="file" accept="image/png,image/gif,image/jpeg,.png,.gif,.jpg,.jpeg" hidden>
+      <button id="open" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15V5a1 1 0 0 1 1-1h5l2 2h7v2M2 16l2.5-7H18l-2.5 7z"/></svg>Open image</button>
+      <a id="save" class="primary" aria-disabled="true" download><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>Save output</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="section-head">
+      <h1>Image comparison</h1>
+      <fieldset class="zoom"><legend class="sr-only">Preview scale for both images</legend>
+        <label><input type="radio" name="scale" value="fit" checked>Fit</label>
+        <label><input type="radio" name="scale" value="actual">1:1</label>
+      </fieldset>
+    </div>
+    <section id="comparison" aria-label="Image previews">
+      <figure>
+        <figcaption><span class="index">01</span><strong>Original</strong><span id="input-size" class="size">—</span></figcaption>
+        <div class="viewport" tabindex="0" aria-label="Original image viewport"><span class="placeholder">Drop a PNG, GIF or JPEG</span><img id="original" alt="Original image" hidden></div>
+        <div class="details"><span id="filename">No image selected</span><span id="input-info"></span></div>
+      </figure>
+      <figure id="output-pane">
+        <figcaption><span class="index">02</span><strong>Optimized</strong><span class="updating">Updating…</span><span id="output-size" class="size">—</span></figcaption>
+        <div class="viewport" tabindex="0" aria-label="Optimized image viewport"><span class="placeholder">Waiting for preview</span><img id="optimized" alt="Optimized image" hidden></div>
+        <div class="details"><span id="savings">No output yet</span><span id="output-info"></span></div>
+      </figure>
+    </section>
+
+    <form id="settings" autocomplete="off" hidden>
+      <div class="section-head settings-head"><h2>Optimization settings</h2>
+        <div class="actions">
+          <label><input id="auto-preview" type="checkbox" checked> Auto preview</label>
+          <button id="apply" type="submit" hidden>Apply</button>
+          <button class="quiet" type="reset">Reset settings</button>
+        </div>
+      </div>
+      <div class="preset-bar">
+        <label for="profile">Preset</label>
+        <select id="profile">
+          <option value="" disabled selected>Custom settings</option>
+          <optgroup label="PNG">
+            <option value="fast">Fast · PNG</option><option value="balanced">Balanced · PNG</option>
+            <option value="maximum">Maximum lossless · PNG</option><option value="graphics">Web graphics · PNG</option>
+            <option value="pixel">Pixel art · PNG</option>
+          </optgroup>
+          <optgroup label="JPEG">
+            <option value="photo">Photography · JPEG</option><option value="high">High-quality JPEG</option>
+            <option value="small">Small JPEG</option>
+          </optgroup>
+          <optgroup label="GIF"><option value="animation">Animated GIF</option></optgroup>
+          <optgroup id="saved-profiles" label="My presets" hidden></optgroup>
+        </select>
+        <button id="save-profile" class="quiet" type="button">Save preset…</button>
+        <button id="delete-profile" class="quiet" type="button" hidden>Delete preset</button>
+        <small id="profile-note" role="status"></small>
+      </div>
+      <div class="controls primary-settings">
+        <div>
+          <label for="format">Output format</label>
+          <select id="format" aria-describedby="format-note"><option value="auto">Match original</option><option value="png">PNG</option><option value="gif">GIF</option><option value="jpeg">JPEG</option></select>
+          <small id="format-note" aria-live="polite"></small>
+        </div>
+        <div id="color-reduction" hidden>
+          <div id="png-colors">
+            <label for="mode">Colors</label>
+            <select id="mode"><option value="auto">Preserve colors</option><option value="truecolor">Truecolor · no palette</option><option value="indexed">Reduce colors</option></select>
+          </div>
+          <div id="color-limit">
+            <label for="colors">Maximum colors <output id="colors-value" for="colors">64</output></label>
+            <input id="colors" type="range" min="2" max="256" value="64">
+          </div>
+        </div>
+        <div id="jpeg-operation-row" hidden>
+          <label for="jpeg-operation">Operation</label>
+          <select id="jpeg-operation"><option value="encode">Optimize image</option><option value="metadata">Edit metadata only</option></select>
+        </div>
+        <div id="jpeg-quality" hidden>
+          <label for="quality">Quality <output id="quality-value" for="quality">85</output></label>
+          <input id="quality" type="range" min="1" max="100" value="85">
+        </div>
+      </div>
+
+      <details class="advanced" id="resize-panel"><summary>Resize <span id="resize-summary"></span></summary>
+        <div class="controls">
+          <div><div class="pair"><label>Width (px)<input id="width" type="number" min="1" max="4294967295" placeholder="Auto"></label>
+            <label>Height (px)<input id="height" type="number" min="1" max="4294967295" placeholder="Auto"></label></div>
+            <small>Enter one dimension to keep the aspect ratio.</small>
+            <label class="check"><input type="checkbox" id="no-enlarge">Prevent enlargement</label></div>
+          <div id="sizing-row"><label for="sizing">When both dimensions are set</label>
+            <select id="sizing"><option value="fit">Fit within dimensions</option><option value="exact">Stretch to exact size</option></select></div>
+          <div id="filter-row"><label for="filter">Resampling filter</label>
+            <select id="filter">
+              <option value="bicubic">Bicubic (Mitchell–Netravali)</option>
+              <option value="bilinear">Bilinear</option>
+              <option value="box">Box</option>
+              <option value="catmull-rom">Catmull–Rom</option>
+              <option value="gaussian">Gaussian</option>
+              <option value="hamming">Hamming</option>
+              <option value="hermite">Hermite</option>
+              <option value="lanczos2">Lanczos2</option>
+              <option value="lanczos3" selected>Lanczos3</option>
+              <option value="mks2013">Magic Kernel Sharp 2013</option>
+              <option value="mks2021">Magic Kernel Sharp 2021</option>
+              <option value="nearest">Nearest neighbor</option>
+              <option value="robidoux">Robidoux</option>
+              <option value="spline">Spline (cubic B-spline)</option>
+            </select></div>
+        </div>
+      </details>
+      <details class="advanced" id="palette-panel"><summary>Palette &amp; dithering <span id="palette-summary"></span></summary>
+        <div class="controls">
+          <div>
+            <label for="method">Quantizer</label>
+            <select id="method">
+              <option value="wu" selected>Wu</option><option value="kmeans">K-means</option>
+              <option value="median-cut">Median Cut</option><option value="modified-median-cut">Modified Median Cut</option>
+              <option value="pnn">PNN</option><option value="octree">Octree</option><option value="neuquant">NeuQuant</option>
+            </select>
+            <label for="quantize-space">Quantization color space</label>
+            <select id="quantize-space" aria-describedby="quantize-space-note">
+              <option value="auto" selected>Auto</option><option value="rgb">RGB</option>
+              <option value="linear-rgb">Linear RGB</option><option value="oklab">Oklab</option>
+            </select>
+            <small id="quantize-space-note">Used to build and refine the palette.</small>
+            <label class="check" id="refine-row"><input id="refine" type="checkbox">Refine with K-means</label>
+            <div id="refine-passes-row"><label for="refine-passes">Refinement passes <output id="refine-passes-value" for="refine-passes">4</output></label>
+              <input id="refine-passes" type="range" min="1" max="32" value="4"></div>
+            <div id="sampling-row"><label for="sampling">K-means sampling <output id="sampling-value" for="sampling">100%</output></label>
+              <input id="sampling" type="range" min="1" max="100" value="100"></div>
+          </div>
+          <div>
+            <label for="dither">Dithering</label>
+            <select id="dither">
+              <option value="none">None</option>
+              <optgroup label="Error diffusion" id="diffusion">
+                <option value="floyd-steinberg" selected>Floyd–Steinberg</option><option value="false-floyd-steinberg">False Floyd–Steinberg</option>
+                <option value="atkinson">Atkinson</option><option value="jarvis-judice-ninke">Jarvis–Judice–Ninke</option>
+                <option value="stucki">Stucki</option><option value="burkes">Burkes</option><option value="sierra">Sierra</option>
+                <option value="two-row-sierra">Two-row Sierra</option><option value="sierra-lite">Sierra Lite</option>
+                <option value="fan">Fan</option><option value="shiau-fan">Shiau–Fan</option><option value="shiau-fan2">Shiau–Fan 2</option>
+                <option value="stevenson-arce">Stevenson–Arce</option><option value="two-dimensional-knuth">Two-dimensional Knuth</option>
+              </optgroup>
+              <optgroup label="Adaptive and curve-based"><option value="ostromoukhov">Ostromoukhov</option><option value="riemersma">Riemersma</option></optgroup>
+              <optgroup label="Ordered"><option value="bayer2x2">Bayer 2 × 2</option><option value="bayer4x4">Bayer 4 × 4</option><option value="bayer8x8">Bayer 8 × 8</option><option value="blue-noise16x16">Blue noise 16 × 16</option><option value="clustered-dots">Clustered dots</option></optgroup>
+              <optgroup label="Noise"><option value="noise-white">White noise</option><option value="noise-blue">Blue noise</option></optgroup>
+            </select>
+            <label for="space">Palette matching color space</label>
+            <select id="space" aria-describedby="space-note">
+              <option value="same">Same as quantization</option><option value="rgb">RGB</option>
+              <option value="linear-rgb">Linear RGB</option><option value="oklab" selected>Oklab</option>
+            </select>
+            <small id="space-note">Used to match pixels and diffuse errors.</small>
+            <div id="strength-row"><label for="strength">Dithering strength <output id="strength-value" for="strength">1</output></label><input id="strength" type="range" min="0" max="2" step="0.05" value="1"></div>
+            <label class="check" id="serpentine-row"><input type="checkbox" id="serpentine" checked>Serpentine error diffusion</label>
+          </div>
+          <div id="threshold-row"><label for="threshold">Alpha threshold <output id="threshold-value" for="threshold">127</output></label>
+            <input id="threshold" type="range" min="0" max="254" value="127">
+            <small>Pixels at or below this alpha become transparent. Others become opaque.</small></div>
+        </div>
+      </details>
+      <details class="advanced" id="animation-panel" hidden><summary>Animation <span id="animation-summary"></span></summary>
+        <div class="controls">
+          <div><label for="loop">Playback</label><select id="loop"><option value="original">Original loop count</option><option value="once">Play once</option><option value="infinite">Loop forever</option></select></div>
+          <div id="gif-frames"><label class="check"><input type="checkbox" id="optimize-frames" checked>Optimize changed regions</label>
+            <label class="check"><input type="checkbox" id="deduplicate-frames" checked>Merge identical frames</label></div>
+        </div>
+      </details>
+      <details class="advanced" id="compression-panel"><summary>PNG compression <span id="compression-summary"></span></summary>
+        <div class="controls">
+          <div id="engine-row"><label for="engine">Engine</label><select id="engine"><option value="deflate">Classic DEFLATE</option><option value="oxipng">Oxipng</option></select></div>
+          <div id="classic-level"><label for="level">DEFLATE level <output id="level-value" for="level">9</output></label><input id="level" type="range" min="0" max="9" value="9"></div>
+          <div id="png-filter-row"><label for="png-filter">Scanline filter</label>
+            <select id="png-filter"><option value="auto">Auto</option><option value="none">None</option><option value="sub">Sub</option><option value="up">Up</option>
+              <option value="avg">Average</option><option value="paeth">Paeth</option><option value="adaptive">Adaptive</option><option value="min-entropy">Min entropy</option><option value="smallest">Smallest</option></select>
+            <small id="filter-note" hidden>Encodes seven times and keeps the smallest file.</small></div>
+          <div id="oxi-level"><label for="preset">Oxipng preset <output id="preset-value" for="preset">2</output></label><input id="preset" type="range" min="0" max="6" value="2">
+            <label for="interlace">Interlacing</label><select id="interlace"><option value="none">Disabled</option><option value="keep">Preserve</option><option value="adam7">Adam7</option></select></div>
+          <div id="zopfli-row"><label class="check"><input type="checkbox" id="zopfli">Zopfli compression</label>
+            <div id="iterations-row"><label for="iterations">Zopfli iterations <output id="iterations-value" for="iterations">15</output></label>
+              <input id="iterations" type="range" min="1" max="100" value="15"><small>More iterations can take much longer for small savings.</small></div></div>
+        </div>
+      </details>
+      <details class="advanced" id="jpeg-encoding"><summary>JPEG encoding <span id="jpeg-summary"></span></summary>
+        <div class="controls">
+          <div><label for="subsampling">Chroma subsampling</label><select id="subsampling"><option value="4:4:4">4:4:4 · Full color resolution</option><option value="4:2:2">4:2:2 · Half horizontally</option><option value="4:2:0" selected>4:2:0 · Half in both directions</option><option value="4:1:1">4:1:1 · Quarter horizontally</option></select></div>
+          <div><label for="jpeg-scan">Scan layout</label><select id="jpeg-scan"><option value="baseline">Baseline</option><option value="progressive">Progressive</option><option value="smallest">Smallest · compare both</option></select>
+            <label class="check"><input type="checkbox" id="jpeg-huffman" checked>Optimize Huffman tables</label></div>
+        </div>
+      </details>
+      <details class="advanced" id="transparency-panel"><summary>Transparency <span id="transparency-summary"></span></summary>
+        <div class="controls">
+          <div><label for="alpha">Alpha handling</label><select id="alpha"><option value="keep">Keep alpha</option><option value="binary">Binary transparency</option><option value="opaque">Force opaque</option></select>
+            <label class="check" id="clean-row"><input id="clean" type="checkbox">Clear RGB in transparent pixels</label>
+            <label class="check" id="oxi-alpha-row"><input id="oxi-alpha" type="checkbox">Let Oxipng optimize alpha</label></div>
+          <div id="binary-row"><label for="binary">Binary cutoff <output id="binary-value" for="binary">128</output></label><input id="binary" type="range" min="0" max="255" value="128"></div>
+          <div id="indexed-alpha-row" hidden>
+            <label for="indexed-alpha">Indexed transparency</label>
+            <select id="indexed-alpha" aria-describedby="indexed-alpha-note">
+              <option value="joint-rgba">Joint RGBA</option><option value="adaptive">Adaptive alpha</option>
+              <option value="per-color">Per-color alpha ramps</option>
+            </select>
+            <small id="indexed-alpha-note"></small>
+            <div id="alpha-levels-row" hidden>
+              <label for="alpha-levels" id="alpha-levels-label">Maximum alpha levels</label>
+              <input id="alpha-levels" type="number" min="2" max="256" placeholder="Auto" aria-describedby="alpha-levels-note">
+              <small id="alpha-levels-note">2–256, including transparent and opaque. Leave blank for Auto.</small>
+            </div>
+          </div>
+          <div class="pair" id="snap-row"><label>Clear below<input id="snap-low" type="number" min="0" max="255" placeholder="Off"></label>
+            <label>Opaque at or above<input id="snap-high" type="number" min="0" max="255" placeholder="Off"></label></div>
+        </div>
+      </details>
+      <details class="advanced" id="metadata-panel"><summary>Metadata <span id="metadata-summary"></span></summary>
+        <div class="controls">
+          <div>
+            <div id="policy-row"><label for="metadata-policy">Source metadata</label>
+              <select id="metadata-policy" aria-describedby="metadata-note">
+                <option value="strip-all">Strip all</option><option value="display">Display only</option>
+                <option value="privacy">Privacy</option><option value="copyright">Copyright</option>
+                <option value="keep">Keep all compatible</option><option value="custom">Custom</option>
+              </select>
+            </div>
+            <small id="metadata-note"></small>
+            <label class="check" id="orient-row"><input type="checkbox" id="auto-orient" checked>Apply EXIF orientation to pixels</label>
+            <small id="orientation-note"></small>
+          </div>
+          <div id="metadata-inspector">
+            <table><caption>Metadata size</caption><thead><tr><th scope="col">Type</th><th scope="col">Original</th><th scope="col">Output</th></tr></thead>
+              <tbody id="metadata-blocks"></tbody>
+              <tfoot><tr><th scope="row">Total</th><td id="metadata-before"></td><td id="metadata-after"></td></tr></tfoot>
+            </table>
+            <small>Encoded sizes include block headers. Image data and playback controls are excluded.</small>
+          </div>
+        </div>
+        <div class="controls" id="metadata-custom" hidden>
+          <div id="exif-options">
+            <strong>EXIF</strong>
+            <label class="check"><input type="checkbox" id="keep-exif" aria-controls="exif-fields">All EXIF metadata</label>
+            <div id="exif-fields">
+              <label class="check"><input type="checkbox" id="keep-camera">Camera and lens</label>
+              <label class="check"><input type="checkbox" id="keep-exposure">Exposure settings</label>
+              <label class="check"><input type="checkbox" id="keep-gps">GPS location</label>
+              <label class="check"><input type="checkbox" id="keep-serial">Device and lens serial numbers</label>
+              <label class="check"><input type="checkbox" id="keep-date">Dates and times</label>
+              <label class="check"><input type="checkbox" id="keep-thumbnail">Embedded JPEG thumbnail</label>
+              <label class="check" title="When pixels are rotated, the saved orientation is reset to normal."><input type="checkbox" id="keep-orientation">Orientation tag</label>
+              <label class="check" title="Manufacturer-specific camera data. May contain private device information."><input type="checkbox" id="keep-maker-note">Manufacturer notes (MakerNote)</label>
+              <label class="check" title="Additional EXIF fields such as software, descriptions and user comments."><input type="checkbox" id="keep-other-exif">Other EXIF tags</label>
+            </div>
+          </div>
+          <div>
+            <strong>Attribution and text</strong>
+            <label class="check"><input type="checkbox" id="keep-copyright">Copyright and authorship</label>
+            <label class="check"><input type="checkbox" id="keep-xmp">Whole XMP block</label>
+            <label class="check"><input type="checkbox" id="keep-iptc">Whole IPTC / Photoshop block</label>
+            <label class="check"><input type="checkbox" id="keep-comments">Comments and text</label>
+            <label class="check"><input type="checkbox" id="keep-other">Other compatible blocks</label>
+          </div>
+          <div>
+            <strong>Display</strong>
+            <label class="check"><input type="checkbox" id="keep-icc">ICC color profile</label>
+            <label class="check"><input type="checkbox" id="keep-resolution">Resolution / DPI</label>
+            <label class="check"><input type="checkbox" id="keep-color">Color space and gamma</label>
+          </div>
+        </div>
+      </details>
+    </form>
+    <footer>
+      <span id="status" role="status">Open a PNG, GIF or JPEG, or drop it onto a preview.</span>
+      <span>Processed on this device · v0.1.0 (b7574a19adc2)</span>
+    </footer>
+    <noscript>Enable JavaScript to run Tumult.</noscript>
+  </main>
+</body>
+</html>
